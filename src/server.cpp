@@ -42,6 +42,7 @@ Server::Server(int port, bool replicant) : port(port), replicant(replicant)
     commands["UNWATCH"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Unwatch(respArr, client_fd); };
 
     commands["INFO"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Info(respArr, client_fd); };
+    commands["REPLCONF"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Replconf(respArr, client_fd); };
 
 }
 
@@ -682,6 +683,11 @@ std::string Server::Info(std::vector<std::string> &respArr, int client_fd)
     }
     infoOut = "$" + std::to_string(infoOut.length()) + "\r\n" + infoOut + "\r\n";
     return infoOut;
+}
+
+std::string Server::Replconf(std::vector<std::string> &respArr, int client_fd)
+{
+    return "+OK\r\n";
 }
 
 void Server::HandleResponse(int client_fd, std::string response)
