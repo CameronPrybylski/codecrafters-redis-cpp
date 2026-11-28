@@ -30,6 +30,7 @@ public:
     void Close();
 
     void HandleClient(int client_fd);
+    void HandleMasterResp(std::string& messageStream);
     
     std::string HandleMessageStream(std::string& messageStream, int& numOfElements, std::vector<std::string>& respArr, int client_fd);
     

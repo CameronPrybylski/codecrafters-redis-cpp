@@ -169,8 +169,19 @@ bool Server::ConnectToMaster()
 
 bool Server::InitiateHandshake()
 {
-    std::string ping = "*1\r\n$4\r\nPING\r\n";
-    HandleResponse(master_fd, ping);
+    std::string ping = "*1\r\n$4\r\nPING\r\n";    
+    std::string listeningPort = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(this->port) + "\r\n";
+    std::string capa = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
+    
+    std::vector<std::string> replconf = {ping, listeningPort, capa};
+    std::string messageStream = "";
+    for(int i = 0; i < replconf.size(); ++i)
+    {
+        HandleResponse(master_fd, replconf[i]);
+        HandleMasterResp(messageStream);
+        messageStream = "";
+    }
+    
     return true;
 }
 
@@ -203,6 +214,14 @@ void Server::HandleClient(int client_fd)
     }
   }
   close(client_fd);
+}
+
+void Server::HandleMasterResp(std::string& messageStream)
+{
+    char buffer[64] = {};
+    ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
+    std::string msg(buffer);
+    messageStream += msg;
 }
 
 std::string Server::HandleMessageStream(std::string& messageStream, int& numOfElements, std::vector<std::string>& respArr, int client_fd)
