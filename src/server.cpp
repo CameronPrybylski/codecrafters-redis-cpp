@@ -15,7 +15,7 @@
 #include <algorithm>
 
 
-Server::Server() : port(6379), replicant(false)
+Server::Server(int port, bool replicant) : port(port), replicant(replicant)
 {
     storageEngine = std::make_shared<StorageEngine>();
     multiManager = std::make_shared<MultiManager>();
@@ -45,12 +45,6 @@ Server::Server() : port(6379), replicant(false)
 
 }
 
-void Server::SetPort(int port)
-{
-    this->port = port;
-    replicant = true;
-}
-
 bool Server::Create()
 {
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -71,7 +65,6 @@ bool Server::Bind()
     struct sockaddr_in server_addr;
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;
-    //server_addr.sin_port = htons(6379);
     server_addr.sin_port = htons(this->port);
 
     if (bind(server_fd, (struct sockaddr *) &server_addr, sizeof(server_addr)) != 0) {
@@ -115,6 +108,13 @@ void Server::Run()
     {
         return;
     }
+    if(replicant)
+    {
+        if(!(ConnectToMaster() && InitiateHandshake()))
+        {
+            return;
+        }
+    }
     while(true)
     {
         int client = AcceptClient();
@@ -123,6 +123,55 @@ void Server::Run()
             std::thread(&Server::HandleClient, this, client).detach();
         }
     }
+}
+
+bool Server::ConnectToMaster()
+{
+    if(port != 6379)
+    {
+        std::string host = "localhost";
+        std::string port = "6379";
+
+        struct addrinfo hints{}, *res;
+        hints.ai_family = AF_INET;       // IPv4
+        hints.ai_socktype = SOCK_STREAM; // TCP
+
+        // Resolve "localhost" and "6379" into a socket address
+        if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) != 0) {
+            std::cerr << "Failed to resolve master address\n";
+            return false;
+        }
+
+        // 1. Create a new socket file descriptor
+        int master_fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+        if (master_fd < 0) {
+            std::cerr << "Failed to create socket\n";
+            freeaddrinfo(res);
+            return false;
+        }
+
+        // 2. Connect the socket to the master
+        if (connect(master_fd, res->ai_addr, res->ai_addrlen) < 0) {
+            std::cerr << "Failed to connect to master\n";
+            close(master_fd);
+            freeaddrinfo(res);
+            return false;
+        }
+
+        freeaddrinfo(res);
+        // Keep this fd open for the rest of the handshake
+        this->master_fd = master_fd;
+        
+        return true;
+    }
+    return false;
+}
+
+bool Server::InitiateHandshake()
+{
+    std::string ping = "*1\r\n$4\r\nPING\r\n";
+    HandleResponse(master_fd, ping);
+    return true;
 }
 
 void Server::Close()

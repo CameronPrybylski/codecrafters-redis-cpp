@@ -13,9 +13,9 @@ class MultiManager;
 class Server {
 
 public:
-    Server();
+    Server(int port = 6379, bool replicant = false);
 
-    void SetPort(int port);
+    int GetPort(){return this->port;}
 
     bool Create();
     bool Bind();
@@ -25,6 +25,8 @@ public:
 
 
     void Run();
+    bool ConnectToMaster();
+    bool InitiateHandshake();
     void Close();
 
     void HandleClient(int client_fd);
@@ -77,6 +79,7 @@ public:
 
 private:
     int server_fd;
+    int master_fd;
     int port;
     bool replicant;
 

@@ -9,7 +9,8 @@ int main(int argc, char* argv[]) {
   std::cerr << std::unitbuf;
   
 
-  int port = -1;
+  int port = 6379;
+  bool replicant = false;
   for(int i = 0; i < argc; ++i)
   {
     std::string arg = argv[i];
@@ -18,11 +19,13 @@ int main(int argc, char* argv[]) {
       std::string strPort = argv[i+1];
       port = stoi(strPort);
     }
+    if(arg == "--replicaof")
+    {
+      replicant = true;
+    }
   }
 
-  Server server;
-  if(port > 0)
-    server.SetPort(port);
+  Server server(port, replicant);
 
   server.Run();
 
