@@ -43,6 +43,7 @@ Server::Server(int port, bool replicant) : port(port), replicant(replicant)
 
     commands["INFO"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Info(respArr, client_fd); };
     commands["REPLCONF"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Replconf(respArr, client_fd); };
+    commands["PSYNC"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Psync(respArr, client_fd); };
 
 }
 
@@ -688,6 +689,11 @@ std::string Server::Info(std::vector<std::string> &respArr, int client_fd)
 std::string Server::Replconf(std::vector<std::string> &respArr, int client_fd)
 {
     return "+OK\r\n";
+}
+
+std::string Server::Psync(std::vector<std::string> &respArr, int client_fd)
+{
+    return "+FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0\r\n";
 }
 
 void Server::HandleResponse(int client_fd, std::string response)

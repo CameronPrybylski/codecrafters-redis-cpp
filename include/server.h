@@ -75,6 +75,7 @@ public:
 
     std::string Info(std::vector<std::string>& respArr, int client_fd);
     std::string Replconf(std::vector<std::string>& respArr, int client_fd);
+    std::string Psync(std::vector<std::string>& respArr, int client_fd);
 
 
     void HandleResponse(int client_fd, std::string response);
