@@ -13,6 +13,7 @@
 #include <netdb.h>
 #include <thread>
 #include <algorithm>
+#include <cstdint>
 
 
 Server::Server(int port, bool replicant) : port(port), replicant(replicant)
@@ -174,9 +175,9 @@ bool Server::InitiateHandshake()
     std::string ping = "*1\r\n$4\r\nPING\r\n";    
     std::string listeningPort = "*3\r\n$8\r\nREPLCONF\r\n$14\r\nlistening-port\r\n$4\r\n" + std::to_string(this->port) + "\r\n";
     std::string capa = "*3\r\n$8\r\nREPLCONF\r\n$4\r\ncapa\r\n$6\r\npsync2\r\n";
-    std::string psynch = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
+    std::string psync = "*3\r\n$5\r\nPSYNC\r\n$1\r\n?\r\n$2\r\n-1\r\n";
     
-    std::vector<std::string> replconf = {ping, listeningPort, capa, psynch};
+    std::vector<std::string> replconf = {ping, listeningPort, capa, psync};
     std::string messageStream = "";
     for(int i = 0; i < replconf.size(); ++i)
     {
@@ -693,7 +694,17 @@ std::string Server::Replconf(std::vector<std::string> &respArr, int client_fd)
 
 std::string Server::Psync(std::vector<std::string> &respArr, int client_fd)
 {
-    return "+FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0\r\n";
+    std::string psync = "+FULLRESYNC 8371b4fb1155b71f4a04d3e1bc3e18c4a990aeeb 0\r\n";
+    std::string hexSnapshot = "524544495330303131fa0972656469732d76657205372e322e30fa0a72656469732d62697473c040fa056374696d65c26d08bc65fa08757365642d6d656dc2b0c41000fa08616f662d62617365c000fff06e3bfec0ff5aa2";
+    std::vector<uint8_t> bytes;
+    bytes.reserve(hexSnapshot.length() / 2);
+    for (size_t i = 0; i < hexSnapshot.length(); i += 2) {
+        uint8_t byte = static_cast<uint8_t>(std::stoul(hexSnapshot.substr(i, 2), nullptr, 16));
+        bytes.push_back(byte);
+    }
+    std::string rdb_str(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    std::string header = "$" + std::to_string(bytes.size()) + "\r\n" + rdb_str;
+    return psync + header;
 }
 
 void Server::HandleResponse(int client_fd, std::string response)
@@ -702,8 +713,7 @@ void Server::HandleResponse(int client_fd, std::string response)
     {
         int end = std::min((int)response.length(), 64);
         std::string toSend = response.substr(0, end);
-        const char* chResp = toSend.c_str();
-        send(client_fd, chResp, strlen(chResp), 0);
+        send(client_fd, toSend.data(), toSend.size(), 0);
         response = response.substr(end, response.length());
     }
 }
