@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <queue>
+#include <set>
 
 class StorageEngine;
 class MultiManager;
@@ -31,6 +32,7 @@ public:
 
     void HandleClient(int client_fd);
     void HandleMasterResp(std::string& messageStream);
+    void PropagateCommand(int currClient, std::string &commands);
     
     std::string HandleMessageStream(std::string& messageStream, int& numOfElements, std::vector<std::string>& respArr, int client_fd);
     
@@ -85,6 +87,8 @@ private:
     int master_fd;
     int port;
     bool replicant;
+
+    std::set<int> replicants;
 
     std::shared_ptr<StorageEngine> storageEngine;
     std::shared_ptr<MultiManager> multiManager;

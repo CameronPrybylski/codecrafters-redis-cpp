@@ -16,7 +16,7 @@
 #include <cstdint>
 
 
-Server::Server(int port, bool replicant) : port(port), replicant(replicant)
+Server::Server(int port, bool replicant) : port(port), replicant(replicant), master_fd(-1)
 {
     storageEngine = std::make_shared<StorageEngine>();
     multiManager = std::make_shared<MultiManager>();
@@ -185,7 +185,6 @@ bool Server::InitiateHandshake()
         HandleMasterResp(messageStream);
         messageStream = "";
     }
-
     return true;
 }
 
@@ -209,8 +208,10 @@ void Server::HandleClient(int client_fd)
     }
     std::string msg(buffer);
     messageStream += msg;
-    //std::cout << messageStream << std::endl;
-    //HandleMessageStream(messageStream, numOfElements, respArr);    
+    if(messageStream.find("SET") != std::string::npos)
+    {
+        PropagateCommand(client_fd, messageStream);
+    }    
     std::string response = HandleMessageStream(messageStream, numOfElements, respArr, client_fd);
     if(!response.empty())
     {
@@ -226,6 +227,16 @@ void Server::HandleMasterResp(std::string& messageStream)
     ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
     std::string msg(buffer);
     messageStream += msg;
+}
+
+void Server::PropagateCommand(int currClient, std::string &commands)
+{
+    std::set<int>::iterator replicant = this->replicants.begin();
+    for(; replicant != this->replicants.end(); ++replicant)
+    {
+        if(*replicant != currClient)
+            HandleResponse(*replicant, commands);
+    }
 }
 
 std::string Server::HandleMessageStream(std::string& messageStream, int& numOfElements, std::vector<std::string>& respArr, int client_fd)
@@ -704,6 +715,7 @@ std::string Server::Psync(std::vector<std::string> &respArr, int client_fd)
     }
     std::string rdb_str(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     std::string header = "$" + std::to_string(bytes.size()) + "\r\n" + rdb_str;
+    this->replicants.insert(client_fd);
     return psync + header;
 }
 
