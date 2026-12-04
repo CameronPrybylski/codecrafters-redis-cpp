@@ -279,7 +279,7 @@ void Server::HandleMaster()
 
 void Server::HandleMasterResp(std::string& messageStream)
 {
-    char buffer[256] = {};
+    char buffer[88] = {};
     ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
     std::string msg(buffer);
     messageStream += msg;
