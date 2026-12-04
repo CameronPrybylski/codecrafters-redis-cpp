@@ -191,6 +191,8 @@ bool Server::InitiateHandshake()
         HandleMasterResp(messageStream);
         messageStream = "";
     }
+    HandleMasterResp(messageStream);
+    messageStream = "";
     return true;
 }
 
@@ -257,7 +259,20 @@ void Server::HandleMaster()
                     start = messageStream.find("*");
                 }
             }
-        } 
+        }
+        else
+        {
+            std::cout << "Message Stream? " << server_fd << " " << messageStream << "\n";
+            HandleResponse(master_fd, "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n");
+            //HandleResponse(server_fd, messageStream);
+            for(int client : replicants)
+            {
+                std::cout << "Client: " << client << "\n";
+                HandleResponse(client, messageStream);
+            }
+                //HandleResponse(client, messageStream);
+            //PropagateToReplicants(messageStream, numOfElements, respArr);
+        }
     }
     close(master_fd);
 }
