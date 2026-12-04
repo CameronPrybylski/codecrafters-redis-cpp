@@ -268,7 +268,7 @@ void Server::HandleMaster()
             for(int client : replicants)
             {
                 std::cout << "Client: " << client << "\n";
-                HandleResponse(client, messageStream);
+                //HandleResponse(client, messageStream);
             }
                 //HandleResponse(client, messageStream);
             //PropagateToReplicants(messageStream, numOfElements, respArr);
