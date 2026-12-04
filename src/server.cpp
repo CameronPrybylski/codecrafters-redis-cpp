@@ -16,7 +16,7 @@
 #include <cstdint>
 
 
-Server::Server(int port, bool replicant) : port(port), replicant(replicant), master_fd(-1)
+Server::Server(int port, bool replicant) : port(port), replicant(replicant), master_fd(-1), masterHandled(false)
 {
     storageEngine = std::make_shared<StorageEngine>();
     multiManager = std::make_shared<MultiManager>();
@@ -118,11 +118,17 @@ void Server::Run()
             return;
         }
     }
+    if(master_fd > 0)
+        std::thread(&Server::HandleMaster, this).detach();
     while(true)
     {
         int client = AcceptClient();
         if(client > -1)
         {
+            if(replicant)
+            {
+                this->replicants.insert(client);
+            }
             std::thread(&Server::HandleClient, this, client).detach();
         }
     }
@@ -211,7 +217,7 @@ void Server::HandleClient(int client_fd)
     if(messageStream.find("SET") != std::string::npos)
     {
         PropagateCommand(client_fd, messageStream);
-    }    
+    } 
     std::string response = HandleMessageStream(messageStream, numOfElements, respArr, client_fd);
     if(!response.empty())
     {
@@ -221,9 +227,44 @@ void Server::HandleClient(int client_fd)
   close(client_fd);
 }
 
+void Server::HandleMaster()
+{
+    std::string messageStream;
+    std::vector<std::string> respArr;
+    int numOfElements = 0;
+    while(true)
+    {
+        char buffer[256] = {};
+        ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
+        if(bytesReceived <= 0)
+        {
+            break;
+        }
+        std::string msg(buffer);
+        messageStream += msg;
+        if(messageStream.find("SET") != std::string::npos)
+        {
+            size_t start = messageStream.find("*");
+            if(start != std::string::npos)
+            {
+                while(start != std::string::npos)
+                {
+                    messageStream = messageStream.substr(start + 1, messageStream.length());
+                    size_t end = messageStream.find("*");
+                    std::string chunk = messageStream.substr(0, end);
+                    chunk = "*" + chunk;
+                    PropagateToReplicants(chunk, numOfElements, respArr);
+                    start = messageStream.find("*");
+                }
+            }
+        } 
+    }
+    close(master_fd);
+}
+
 void Server::HandleMasterResp(std::string& messageStream)
 {
-    char buffer[64] = {};
+    char buffer[256] = {};
     ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
     std::string msg(buffer);
     messageStream += msg;
@@ -236,6 +277,15 @@ void Server::PropagateCommand(int currClient, std::string &commands)
     {
         if(*replicant != currClient)
             HandleResponse(*replicant, commands);
+    }
+}
+
+void Server::PropagateToReplicants(std::string &messageStream, int numOfElements, std::vector<std::string> respArr)
+{
+    std::set<int>::iterator replicant = replicants.begin();
+    for(; replicant != this->replicants.end(); ++replicant)
+    {
+        HandleMessageStream(messageStream, numOfElements, respArr, *replicant);
     }
 }
 

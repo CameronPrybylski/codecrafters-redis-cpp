@@ -31,8 +31,10 @@ public:
     void Close();
 
     void HandleClient(int client_fd);
+    void HandleMaster();
     void HandleMasterResp(std::string& messageStream);
     void PropagateCommand(int currClient, std::string &commands);
+    void PropagateToReplicants(std::string &messageStream, int numOfElements, std::vector<std::string> respArr);
     
     std::string HandleMessageStream(std::string& messageStream, int& numOfElements, std::vector<std::string>& respArr, int client_fd);
     
@@ -87,6 +89,7 @@ private:
     int master_fd;
     int port;
     bool replicant;
+    bool masterHandled;
 
     std::set<int> replicants;
 
