@@ -31,6 +31,7 @@ public:
     void Close();
 
     void HandleClient(int client_fd);
+    bool ParseNextRespCommand(std::string& stream, std::vector<std::string>& args, size_t& bytesConsumed);
     void HandleMaster();
     void HandleMasterResp(std::string& messageStream);
     void PropagateCommand(int currClient, std::string &commands);

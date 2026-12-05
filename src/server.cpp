@@ -229,11 +229,128 @@ void Server::HandleClient(int client_fd)
   close(client_fd);
 }
 
+// Helper: Parses ONE complete RESP array command from the start of `stream`.
+// Returns true if a full command was parsed, populating `args` and `bytesConsumed`.
+bool Server::ParseNextRespCommand(std::string& stream, std::vector<std::string>& args, size_t& bytesConsumed)
+{
+    args.clear();
+    bytesConsumed = 0;
+    size_t star = stream.find("*");
+    if(star != std::string::npos)
+    {
+        stream = stream.substr(star, stream.length());
+    }
+
+    if (stream.empty() || stream[0] != '*') {
+        return false;
+    }
+
+    size_t pos = 1;
+    size_t lineEnd = stream.find("\r\n", pos);
+    if (lineEnd == std::string::npos) {
+        return false; // Incomplete header
+    }
+    
+    int numElements = std::stoi(stream.substr(pos, lineEnd - pos));
+    pos = lineEnd + 2;
+
+    for (int i = 0; i < numElements; ++i) {
+        if (pos >= stream.size() || stream[pos] != '$') {
+            return false;
+        }
+        pos += 1; // Skip '$'
+
+        lineEnd = stream.find("\r\n", pos);
+        if (lineEnd == std::string::npos) {
+            return false; // Incomplete bulk string length
+        }
+
+        int strLen = std::stoi(stream.substr(pos, lineEnd - pos));
+        pos = lineEnd + 2;
+
+        // Check if full payload + trailing \r\n has arrived
+        if (pos + strLen + 2 > stream.size()) {
+            return false; // Wait for more bytes from recv()
+        }
+
+        args.push_back(stream.substr(pos, strLen));
+        pos += strLen + 2; // Advance past payload and \r\n
+    }
+
+    bytesConsumed = pos;
+    return true;
+}
+
+void Server::HandleMaster()
+{
+    std::string messageStream;
+    size_t offset = 0; // Tracks exact bytes of commands processed so far
+
+    while (true)
+    {
+        char buffer[1024] = {};
+        ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
+        if (bytesReceived <= 0)
+        {
+            break;
+        }
+
+        // Append exact bytes received (do not rely on null-termination)
+        messageStream.append(buffer, bytesReceived);
+
+        // Drain all complete commands currently sitting in messageStream
+        std::vector<std::string> args;
+        size_t bytesConsumed = 0;
+
+        while (ParseNextRespCommand(messageStream, args, bytesConsumed))
+        {
+            if (!args.empty())
+            {
+                std::string cmd = args[0];
+                // Normalize command name to uppercase for safe comparison
+                for (char& c : cmd) c = std::toupper(c);
+
+                if (cmd == "REPLCONF" && args.size() >= 3)
+                {
+                    std::string subcmd = args[1];
+                    for (char& c : subcmd) c = std::toupper(c);
+
+                    if (subcmd == "GETACK")
+                    {
+                        // Reply with current offset BEFORE adding GETACK's own bytes
+                        std::string offsetStr = std::to_string(offset);
+                        std::string reply = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$" +
+                                            std::to_string(offsetStr.size()) + "\r\n" +
+                                            offsetStr + "\r\n";
+                        HandleResponse(master_fd, reply);
+                    }
+                }
+                else if (cmd == "SET")
+                {
+                    // Extract the exact raw command slice to pass to your existing handler
+                    std::string rawCmd = messageStream.substr(0, bytesConsumed);
+                    int numOfElements = static_cast<int>(args.size());
+                    PropagateToReplicants(rawCmd, numOfElements, args);
+                }
+                // PING and other propagated commands require no response, just byte counting
+            }
+
+            // Add the exact byte length of this command and remove it from the buffer
+            offset += bytesConsumed;
+            messageStream.erase(0, bytesConsumed);
+        }
+    }
+
+    close(master_fd);
+}
+/*
 void Server::HandleMaster()
 {
     std::string messageStream;
     std::vector<std::string> respArr;
     int numOfElements = 0;
+    int size = 0;
+    std::string sendMessage = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n";
     while(true)
     {
         char buffer[256] = {};
@@ -260,28 +377,65 @@ void Server::HandleMaster()
                 }
             }
         }
-        else
+        else if(messageStream.find("GETACK") != std::string::npos)
         {
-            std::cout << "Message Stream? " << server_fd << " " << messageStream << "\n";
-            HandleResponse(master_fd, "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n$1\r\n0\r\n");
-            //HandleResponse(server_fd, messageStream);
-            for(int client : replicants)
+            sendMessage = "*3\r\n$8\r\nREPLCONF\r\n$3\r\nACK\r\n";
+            if(size == 0)
             {
-                std::cout << "Client: " << client << "\n";
-                //HandleResponse(client, messageStream);
+                sendMessage += "$" + std::to_string(1) + "\r\n";
+                sendMessage += std::to_string(size) + "\r\n";
+                HandleResponse(master_fd, sendMessage);
             }
-                //HandleResponse(client, messageStream);
-            //PropagateToReplicants(messageStream, numOfElements, respArr);
+            else
+            {
+                int digits = 0;
+                int sizeD = size;
+                while(sizeD > 0)
+                {
+                    digits += 1;
+                    sizeD /= 10;
+                }
+                if(size == 0)
+                {
+                    digits = 1;
+                }
+                sendMessage += "$" + std::to_string(digits) + "\r\n";
+                sendMessage += std::to_string(size) + "\r\n";
+                HandleResponse(master_fd, sendMessage);
+            }
+            //messageStream = sendMessage;
+            //size += messageStream.size();
+            std::cout << "Size: " << size << "\n";
         }
+        else if(messageStream.find("REPLCONF ACK") != std::string::npos)
+        {
+            continue;
+        }
+        //
+        size += messageStream.size() - 6;
+        size_t star = messageStream.find("*");
+        if(star != std::string::npos)
+        {
+            messageStream = messageStream.substr(star + 1, messageStream.length());
+            star = messageStream.find("*");
+            messageStream = messageStream.substr(0, star);
+        }
+        
+        //std::string ping = "*1\r\n$4\r\nPING\r\n";
+        //std::cout << "Size of ping" << ping.size() << "\n";
+        std::cout << "Message Stream " << messageStream << " Message Stream Size: " << messageStream.size() << "\n";
     }
     close(master_fd);
 }
-
+*/
+//*3rn$8rnREPLCONFrn$3rnACKrn$2rn34rn
+//*1\r\n$4\r\nPING\r\n
 void Server::HandleMasterResp(std::string& messageStream)
 {
     char buffer[88] = {};
     ssize_t bytesReceived = recv(master_fd, buffer, sizeof(buffer) - 1, 0);
     std::string msg(buffer);
+    //msg.append(buffer);
     messageStream += msg;
 }
 
