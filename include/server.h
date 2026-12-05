@@ -78,6 +78,8 @@ public:
     std::string Watch(std::vector<std::string>& respArr, int client_fd);
     std::string Unwatch(std::vector<std::string>& respArr, int client_fd);
 
+    std::string Wait(std::vector<std::string>& respArr, int client_fd);
+
     std::string Info(std::vector<std::string>& respArr, int client_fd);
     std::string Replconf(std::vector<std::string>& respArr, int client_fd);
     std::string Psync(std::vector<std::string>& respArr, int client_fd);

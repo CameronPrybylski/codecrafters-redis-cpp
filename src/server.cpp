@@ -45,6 +45,8 @@ Server::Server(int port, bool replicant) : port(port), replicant(replicant), mas
     commands["INFO"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Info(respArr, client_fd); };
     commands["REPLCONF"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Replconf(respArr, client_fd); };
     commands["PSYNC"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Psync(respArr, client_fd); };
+    
+    commands["WAIT"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Wait(respArr, client_fd); };
 
 }
 
@@ -331,13 +333,6 @@ void Server::HandleMaster()
                     std::string rawCmd = messageStream.substr(0, bytesConsumed);
                     int numOfElements = static_cast<int>(args.size());
                     PropagateToReplicants(rawCmd, numOfElements, args);
-                }
-                else if(cmd == "WAIT")
-                {
-                    for(std::string s : args)
-                    {
-                        std::cout << s << "\n";
-                    }
                 }
                 // PING and other propagated commands require no response, just byte counting
             }
@@ -897,6 +892,11 @@ std::string Server::Unwatch(std::vector<std::string> &respArr, int client_fd)
 {
     storageEngine->Unwatch();
     return "+OK\r\n";
+}
+
+std::string Server::Wait(std::vector<std::string> &respArr, int client_fd)
+{
+    return ":" + std::to_string(replicants.size()) + "\r\n";
 }
 
 std::string Server::Info(std::vector<std::string> &respArr, int client_fd)
