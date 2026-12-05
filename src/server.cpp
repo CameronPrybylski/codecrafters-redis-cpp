@@ -250,7 +250,7 @@ bool Server::ParseNextRespCommand(std::string& stream, std::vector<std::string>&
     if (lineEnd == std::string::npos) {
         return false; // Incomplete header
     }
-    
+
     int numElements = std::stoi(stream.substr(pos, lineEnd - pos));
     pos = lineEnd + 2;
 
@@ -331,6 +331,13 @@ void Server::HandleMaster()
                     std::string rawCmd = messageStream.substr(0, bytesConsumed);
                     int numOfElements = static_cast<int>(args.size());
                     PropagateToReplicants(rawCmd, numOfElements, args);
+                }
+                else if(cmd == "WAIT")
+                {
+                    for(std::string s : args)
+                    {
+                        std::cout << s << "\n";
+                    }
                 }
                 // PING and other propagated commands require no response, just byte counting
             }
