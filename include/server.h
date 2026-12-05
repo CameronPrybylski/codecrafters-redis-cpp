@@ -93,6 +93,8 @@ private:
     int port;
     bool replicant;
     bool masterHandled;
+    int waitCount;
+    bool waitCalled;
 
     std::set<int> replicants;
 

@@ -16,7 +16,7 @@
 #include <cstdint>
 
 
-Server::Server(int port, bool replicant) : port(port), replicant(replicant), master_fd(-1), masterHandled(false)
+Server::Server(int port, bool replicant) : port(port), replicant(replicant), master_fd(-1), masterHandled(false), waitCount(0), waitCalled(false)
 {
     storageEngine = std::make_shared<StorageEngine>();
     multiManager = std::make_shared<MultiManager>();
@@ -221,10 +221,20 @@ void Server::HandleClient(int client_fd)
     if(messageStream.find("SET") != std::string::npos)
     {
         PropagateCommand(client_fd, messageStream);
-    } 
+    }
+    if(messageStream.find("WAIT") != std::string::npos)
+    {
+        std::string replconf = "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n";
+        PropagateCommand(client_fd, replconf);
+    }
     std::string response = HandleMessageStream(messageStream, numOfElements, respArr, client_fd);
     if(!response.empty())
     {
+        if(replicants.contains(client_fd) && response == "+OK\r\n")
+        {
+            waitCount += 1;
+            continue;
+        }
         HandleResponse(client_fd, response);  
     }
   }
@@ -447,7 +457,12 @@ void Server::PropagateCommand(int currClient, std::string &commands)
     for(; replicant != this->replicants.end(); ++replicant)
     {
         if(*replicant != currClient)
+        {
             HandleResponse(*replicant, commands);
+            
+                //HandleResponse(*replicant, "*3\r\n$8\r\nREPLCONF\r\n$6\r\nGETACK\r\n$1\r\n*\r\n");
+        }
+            //HandleResponse(*replicant, commands);
     }
 }
 
@@ -896,7 +911,27 @@ std::string Server::Unwatch(std::vector<std::string> &respArr, int client_fd)
 
 std::string Server::Wait(std::vector<std::string> &respArr, int client_fd)
 {
-    return ":" + std::to_string(replicants.size()) + "\r\n";
+    waitCalled = true;
+    int numOfReplicants = stoi(respArr[1]);
+    int waitTimeMS = stoi(respArr[2]);
+    auto last_time = std::chrono::steady_clock::now();
+    const auto interval = std::chrono::milliseconds(waitTimeMS);
+    while(numOfReplicants > waitCount)
+    {
+        auto now = std::chrono::steady_clock::now();
+        if (now - last_time >= interval) {
+            std::cout << "Wait ms passed!\n";
+            break;
+        }
+    }
+    std::string result = ":" + std::to_string(waitCount) + "\r\n";
+    if(waitCount == 0)
+    {
+        int replicaCount = std::min((int)replicants.size(), replicaCount);
+        result = ":" + std::to_string(replicaCount) + "\r\n";
+    }
+    waitCount = 0;
+    return result;
 }
 
 std::string Server::Info(std::vector<std::string> &respArr, int client_fd)
