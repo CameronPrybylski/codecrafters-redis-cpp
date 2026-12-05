@@ -17,6 +17,7 @@ public:
     Server(int port = 6379, bool replicant = false);
 
     int GetPort(){return this->port;}
+    void SetArgs(std::map<std::string, std::string>& args){this->args = args;}
 
     bool Create();
     bool Bind();
@@ -84,6 +85,8 @@ public:
     std::string Replconf(std::vector<std::string>& respArr, int client_fd);
     std::string Psync(std::vector<std::string>& respArr, int client_fd);
 
+    std::string Config(std::vector<std::string>& respArr, int client_fd);
+
 
     void HandleResponse(int client_fd, std::string response);
 
@@ -95,6 +98,8 @@ private:
     bool masterHandled;
     int waitCount;
     bool waitCalled;
+
+    std::map<std::string, std::string> args;
 
     std::set<int> replicants;
 

@@ -47,7 +47,7 @@ Server::Server(int port, bool replicant) : port(port), replicant(replicant), mas
     commands["PSYNC"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Psync(respArr, client_fd); };
     
     commands["WAIT"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Wait(respArr, client_fd); };
-
+    commands["CONFIG"] = [this](std::vector<std::string>& respArr, int client_fd) { return this->Config(respArr, client_fd); };
 }
 
 bool Server::Create()
@@ -978,6 +978,20 @@ std::string Server::Psync(std::vector<std::string> &respArr, int client_fd)
     std::string header = "$" + std::to_string(bytes.size()) + "\r\n" + rdb_str;
     this->replicants.insert(client_fd);
     return psync + header;
+}
+
+std::string Server::Config(std::vector<std::string> &respArr, int client_fd)
+{
+    std::string command = respArr[1];
+    std::string arg = respArr[2];
+    if(args.contains(arg))
+    {
+        std::string argLength = "$" + std::to_string(arg.length()) + "\r\n";
+        std::string value = args[arg];
+        std::string valueLength = "$" + std::to_string(value.length()) + "\r\n";
+        return "*2\r\n" + argLength + arg + "\r\n" + valueLength + value + "\r\n";
+    }
+    return std::string();
 }
 
 void Server::HandleResponse(int client_fd, std::string response)

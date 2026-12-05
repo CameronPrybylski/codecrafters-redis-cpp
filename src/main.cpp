@@ -11,6 +11,7 @@ int main(int argc, char* argv[]) {
 
   int port = 6379;
   bool replicant = false;
+  std::map<std::string, std::string> args;
   for(int i = 0; i < argc; ++i)
   {
     std::string arg = argv[i];
@@ -19,13 +20,19 @@ int main(int argc, char* argv[]) {
       std::string strPort = argv[i+1];
       port = stoi(strPort);
     }
-    if(arg == "--replicaof")
+    else if(arg == "--replicaof")
     {
       replicant = true;
+    }
+    else if(arg.find("--") != std::string::npos)
+    {
+      arg = arg.substr(2, arg.length());
+      args[arg] = argv[i+1];
     }
   }
 
   Server server(port, replicant);
+  server.SetArgs(args);
 
   server.Run();
 
